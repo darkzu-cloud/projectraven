@@ -237,73 +237,87 @@
             }
         }
 
-        function connectWebSocket() {
-            socket = new WebSocket(socketUrl);
+       // If using Ngrok, paste your "https://" forwarding link here but change it to "wss://"
+    const socketUrl = 'wss://your-ngrok-subdomain.ngrok-free.app/chat'; 
+    
+    // Fallback automatic username assignment for testing
+    const username = 'User_' + Math.floor(Math.random() * 1000); 
 
-            socket.onmessage = function(event) {
-                // Handle status updates
-                if (event.data.startsWith('[STATUS:')) {
-                    const count = event.data.split(':')[1].replace(']', '');
-                    document.getElementById('onlineCount').innerHTML = `&#x25CF; ${count} Online`;
-                    document.getElementById('onlineCount').style.color = '#4a9e52';
-                    return;
-                }
+    let socket = null;
+    const messagesDiv = document.getElementById('messagesDiv');
+    const input = document.getElementById('messageInput');
 
-                const msg = document.createElement('div');
-                msg.className = 'msg-bubble';
+    function connectWebSocket() {
+        // Clear any old instances before reconnecting
+        if (socket) {
+            socket.close();
+        }
 
-                // Format "Name: Message" beautifully
-                const sepIdx = event.data.indexOf(':');
-                if (sepIdx !== -1 && !event.data.startsWith('System:')) {
-                    const senderName = event.data.substring(0, sepIdx);
-                    const textContent = event.data.substring(sepIdx + 1);
-                    
-                    const nameSpan = document.createElement('strong');
-                    nameSpan.textContent = senderName + ':';
-                    nameSpan.style.color = 'var(--accent)';
-                    nameSpan.style.marginRight = '6px';
-                    msg.appendChild(nameSpan);
-                    msg.appendChild(document.createTextNode(textContent));
+        socket = new WebSocket(socketUrl);
 
-                    // Highlight messages sent by you
-                    if (senderName === username) {
-                        msg.style.background = '#f2f0e9';
-                        msg.style.border = '1px solid #dccfc1';
-                        msg.style.alignSelf = 'flex-end';
-                    }
+        socket.onopen = function() {
+            // Update the connection indicator to show online status instantly
+            document.getElementById('onlineCount').innerHTML = `&#x25CF; Online`;
+            document.getElementById('onlineCount').style.color = '#4a9e52';
+            
+            // Post system alert inside chat windows
+            addSystemMessage("Connected to chat backend network.");
+        };
+
+        socket.onmessage = function(event) {
+            // Handle active user status count packets from Crow
+            if (event.data.startsWith('[STATUS:')) {
+                const count = event.data.split(':')[1].replace(']', '');
+                document.getElementById('onlineCount').innerHTML = `&#x25CF; ${count} Online`;
+                document.getElementById('onlineCount').style.color = '#4a9e52';
+                return;
+            }
+
+            const msg = document.createElement('div');
+            msg.className = 'msg-bubble';
+
+            // Extract "Name: Message" structures
+            const sepIdx = event.data.indexOf(':');
+            if (sepIdx !== -1 && !event.data.startsWith('System:')) {
+                const senderName = event.data.substring(0, sepIdx).trim();
+                const textContent = event.data.substring(sepIdx + 1);
+                
+                const nameSpan = document.createElement('strong');
+                nameSpan.textContent = senderName + ':';
+                nameSpan.style.color = 'var(--accent)';
+                nameSpan.style.marginRight = '6px';
+                msg.appendChild(nameSpan);
+                msg.appendChild(document.createTextNode(textContent));
+
+                // Right-align and color adjustments for messages sent by you
+                if (senderName === username) {
+                    msg.style.background = '#f2f0e9';
+                    msg.style.border = '1px solid #dccfc1';
+                    msg.style.alignSelf = 'flex-end';
                 } else {
-                    msg.textContent = event.data;
-                    if (event.data.startsWith('System:')) {
-                        msg.style.fontStyle = 'italic';
-                        msg.style.color = 'var(--text-muted)';
-                        msg.style.background = 'transparent';
-                        msg.style.border = 'none';
-                        msg.style.boxShadow = 'none';
-                        msg.style.textAlign = 'center';
-                        msg.style.alignSelf = 'center';
-                    }
+                    msg.style.alignSelf = 'flex-start';
                 }
+            } else {
+                msg.textContent = event.data;
+                if (event.data.startsWith('System:')) {
+                    styleSystemMessage(msg);
+                }
+            }
 
-                messagesDiv.appendChild(msg);
-                messagesDiv.scrollTop = messagesDiv.scrollHeight;
-            };
+            messagesDiv.appendChild(msg);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        };
 
-            socket.onclose = () => {
-                const msg = document.createElement('div');
-                msg.className = 'msg-bubble';
-                msg.style.color = '#c0392b';
-                msg.style.background = '#fdf2f2';
-                msg.style.borderColor = '#fadbd8';
-                msg.style.fontStyle = 'italic';
-                msg.style.alignSelf = 'center';
-                msg.textContent = "Disconnected from server. Retrying...";
-                messagesDiv.appendChild(msg);
-                messagesDiv.scrollTop = messagesDiv.scrollHeight;
-                
-                document.getElementById('onlineCount').innerHTML = `&#x25CF; Offline`;
-                document.getElementById('onlineCount').style.color = '#c0392b';
-                
-                setTimeout(connectWebSocket, 3000);
+        socket.onclose = () => {
+            // Update indicator status layout instantly
+            document.getElementById('onlineCount').innerHTML = `&#x25CF; Offline`;
+            document.getElementById('onlineCount').style.color = '#c0392b';
+            
+            addSystemMessage("Disconnected from server. Retrying connection loop...", true);
+            
+            // Loop reconnection attempts every 3 seconds
+            setTimeout(connectWebSocket, 3000);
+        };
             };
         }
 
